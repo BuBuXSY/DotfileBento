@@ -58,5 +58,31 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.cli("export", "--out", str(self.home / ".config")).returncode, 2)
         self.assertFalse((self.home / ".config").exists())
 
+    def test_drift_reports_states_without_values(self):
+        baseline = self.base / "baseline"
+        baseline.mkdir()
+        (baseline / ".zshrc").write_text("export EDITOR=nano\n", encoding="utf-8")
+        config = baseline / ".config"
+        config.mkdir()
+        (config / "starship.toml").write_text("format = 'fixture'\n", encoding="utf-8")
+        result = self.cli("drift", "--against", str(baseline))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual([x["status"] for x in data["files"]], ["changed", "missing_local", "missing_both", "missing_both"])
+        for fragment in ("nano", "fixture", "sha256", "bytes"):
+            self.assertNotIn(fragment, result.stdout)
+        result = self.cli("drift", "--against", str(self.home), "--file", ".zshrc")
+        self.assertEqual(json.loads(result.stdout)["files"][0]["status"], "same")
+
+    def test_drift_blocks_secret_and_does_not_create_export(self):
+        baseline = self.base / "baseline"
+        baseline.mkdir()
+        (baseline / ".zshrc").write_text("API_KEY='do-not-report'\n", encoding="utf-8")
+        result = self.cli("drift", "--against", str(baseline))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)["files"][0]["status"], "blocked")
+        self.assertNotIn("do-not-report", result.stdout + result.stderr)
+        self.assertFalse(self.out.exists())
+
 if __name__ == "__main__":
     unittest.main()
