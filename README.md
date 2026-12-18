@@ -1,26 +1,53 @@
 # 🍱 DotfileBento
 
-Local preview and export for a small allowlist of Zsh, Starship, Oh My Posh and PowerShell configuration. Python 3.10+; no dependencies or network.
+**Know what changed in your terminal setup before copying it to another machine.**
+
+本地预览、导出和对比终端配置：不扫描整个家目录，不修改原配置，不联网。
+
+| Command | What it does | Writes? |
+| --- | --- | --- |
+| `plan` | Lists approved, missing and blocked files | No |
+| `export` | Copies approved files into a new local directory | Yes, only in the new export |
+| `drift` | Compares a local source and baseline without displaying contents | No |
+
+## 🚀 Try it with the included fixture
+
+Run from the repository root with Python **3.10+** (standard library only). Use `python3` if your shell does not provide `python`. The following reads sample files, not your home directory:
 
 ```sh
 python dotfilebento.py plan --source examples/home
 python dotfilebento.py export --source examples/home --out dotfiles-export
-python -m unittest -v
-```
-
-Repeat `--file` to select specific allowlisted files (`--help` lists them). `plan` never writes. `export` requires a new destination and fails closed if a selected file is blocked. Missing optional files are reported and skipped. No apply, sync, Git push or shell execution. The source should be a trusted local directory, not a shared or concurrently writable location.
-
-本地预览并导出；不覆盖原配置，也不会运行或上传它们。不会扫描整个家目录。遇到软链接、明显密钥特征或非 UTF-8 文件会拒绝导出。密钥检测不是完整的数据防泄漏工具：导出前请人工检查配置，尤其是私有地址、个人信息和自定义变量。**导出是明文，不要把导出目录直接提交到公开仓库。** Windows 请在自己控制访问权限的目录下保存。
-
-### 🔍 Local drift / 配置差异
-
-```sh
 python dotfilebento.py drift --source examples/home --against dotfiles-export
 ```
 
-Only allowlisted paths are compared, with no content, bytes, or hashes in output.
-The baseline must already exist (the preceding export example creates it).
-States are `same`, `changed`, `local_only`, `missing_local`, `missing_both`, and `blocked`.
-Exit 0 means the comparison ran (including differences), 2 means blocked input or invocation error.
+Look for `"exported": true`, then `"status": "same"` for both fixture files. The Oh My Posh and PowerShell paths are intentionally absent and report `missing_both`. Export refuses an existing destination; use another unused name to rerun it or use the existing export as a drift baseline.
 
-仅对比明确允许的文件；输出不显示正文、大小或哈希。先创建可信本地基准目录。两侧任一文件命中密钥特征检查或链接检查时标为 `blocked`；不应用、不覆盖。
+## 🧭 Compare your own setup
+
+Both `--source` and `--against` are local directories. Repeat `--file` to limit a command to specific allowlisted paths:
+
+- `.zshrc`
+- `.config/starship.toml`
+- `.config/oh-my-posh/theme.omp.json`
+- `Documents/PowerShell/Microsoft.PowerShell_profile.ps1`
+
+The list is exact. For example, the PowerShell example covers the listed profile path, not every host, Windows PowerShell path, or redirected Documents folder.
+
+Drift compares bytes, so whitespace and line endings count. Its JSON states are `same`, `changed`, `local_only`, `missing_local`, `missing_both`, and `blocked`. It never prints file contents, hashes, or sizes. A normal report exits 0 even when differences exist; blocked inputs or invalid invocations exit 2.
+
+## 🔐 Before using personal files
+
+- Use trusted local directories. Do not point either side at a shared location another process can modify while the check runs.
+- Links, non-UTF-8 data and common credential patterns are refused. The credential check is heuristic; review personal URLs, unusual token names and other sensitive content yourself.
+- **Exports are plaintext.** Use a private export destination, particularly on Windows where access is managed through filesystem ACLs. Never publish your home configuration or export folder. Export skips missing files and stops if any selected file is blocked.
+- No importing, executing profile code, auto-syncing, or pushing files to GitHub.
+
+中文提示：先运行 `plan` 确认路径；`drift` 只告诉你哪里有差异，不会替你覆盖文件。`export` 不是加密备份，提交代码前别把导出目录一起带上。
+
+## 🧪 Check locally
+
+```sh
+python -m unittest -v
+```
+
+See [ShellBento](https://github.com/BuBuXSY/ShellBento) for terminal tool installation and system maintenance.
