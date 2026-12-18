@@ -100,21 +100,56 @@ def export(root, destination, approved):
             path.unlink(missing_ok=True)
         raise
 
+def source_root(path):
+    if linked(path):
+        raise ValueError("source root may not be a link or junction")
+    root = path.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("source root must be a directory")
+    return root
+
+
+def drift(source, baseline, requested):
+    """Compare only allowlisted bytes; report labels, not content or fingerprints."""
+    left, left_bytes = select(source, requested)
+    right, right_bytes = select(baseline, requested)
+    changes = []
+    for local, reference in zip(left, right):
+        path = local["path"]
+        states = local["status"], reference["status"]
+        if "blocked" in states:
+            status = "blocked"
+        elif states == ("missing", "missing"):
+            status = "missing_both"
+        elif states[0] == "missing":
+            status = "missing_local"
+        elif states[1] == "missing":
+            status = "local_only"
+        else:
+            status = "same" if left_bytes[path] == right_bytes[path] else "changed"
+        changes.append({"path": path, "status": status, "local": states[0], "baseline": states[1]})
+    return changes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["plan", "export"])
+    parser.add_argument("action", choices=["plan", "export", "drift"])
     parser.add_argument("--source", type=Path, default=Path.home())
     parser.add_argument("--file", action="append", choices=ALLOWED, help="select one allowlisted path; may repeat")
     parser.add_argument("--out", type=Path, help="new local directory, required for export")
+    parser.add_argument("--against", type=Path, help="trusted local baseline directory, required for drift")
     args = parser.parse_args()
     if (args.action == "export") != (args.out is not None):
         parser.error("--out is required for export and not accepted for plan")
+    if (args.action == "drift") != (args.against is not None):
+        parser.error("--against is required for drift and not accepted for plan/export")
     try:
-        if linked(args.source):
-            raise ValueError("source root may not be a link or junction")
-        root = args.source.resolve(strict=True)
-        if not root.is_dir():
-            raise ValueError("source root must be a directory")
+        root = source_root(args.source)
+        if args.action == "drift":
+            changes = drift(root, source_root(args.against), args.file)
+            blocked = any(row["status"] == "blocked" for row in changes)
+            print(json.dumps({"schema_version": 1, "action": "drift", "files": changes}, indent=2))
+            return 2 if blocked else 0
         records, approved = select(root, args.file)
         blocked = any(row["status"] == "blocked" for row in records)
         exported = False
